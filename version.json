@@ -1,17 +1,17 @@
 {
-  "versionCode": 46,
-  "versionName": "4.1.6",
-  "releaseDate": "2026-11-19",
-  "apkUrl": "https://github.com/tevfikgoksu76/SilaTVPro/releases/download/v4.1.6-r2-eklenti-yedek-fix/SilaTVPRO_4.1.6_v46_R2_EKLENTI_YEDEK_FIX.apk",
-  "apkSizeBytes": 21275171,
-  "sha256": "d82bde3cea6ed909cd97d72cb66bc891ba8aad91a581987b8a8c49eae2bede0b",
+  "versionCode": 51,
+  "versionName": "4.2.1",
+  "releaseDate": "2026-12-11",
+  "apkUrl": "https://github.com/tevfikgoksu76/SilaTVPro/releases/download/v4.2.1/SilaTVPRO_4.2.1_v51_R5.apk",
+  "apkSizeBytes": 15149004,
+  "sha256": "b0f1839d442d94cde55f9a037cd7accdac64a1759e396e649a9db955eaff7da7",
   "mandatory": false,
   "changes": [
-    "🧩 Eklentiler bölümüne elle eklenen sitelerin yedeklenmesi düzeltildi",
-    "📦 Yedek geri yüklendiğinde eklenen sitelerin yeniden görünmesi sağlandı",
-    "🔁 Mevcut siteler korunarak yinelenen kayıtların önlenmesi hedeflendi",
-    "🛡️ Reklam engelleme iyileştirmeleri korundu",
-    "🎬 Film ve Dizi bölümleri korundu",
-    "⚙️ Sürüm 4.1.6 / versionCode 46 olarak korundu"
+    "🎬 Film ve dizi oynatma uyumluluğu iyileştirildi",
+    "🌐 R5 User-Agent uyumluluk düzeltmeleri eklendi",
+    "📡 Canlı TV özellikleri korundu",
+    "🧩 Eklentiler ve Kaynak Seç özellikleri korundu",
+    "💾 Yedekleme ve geri yükleme özellikleri korundu",
+    "🛠️ Genel kararlılık ve uyumluluk iyileştirmeleri"
   ]
 }
