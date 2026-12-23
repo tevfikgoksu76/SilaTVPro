@@ -1,21 +1,16 @@
 {
-  "versionCode": 54,
-  "versionName": "4.4.0",
-  "releaseDate": "2026-12-22",
-  "apkUrl": "https://github.com/tevfikgoksu76/SilaTVPro/releases/download/v4.4.0/SilaTVPRO_4.4.0_v54_SON_FINAL_Release.apk",
-  "apkSizeBytes": 16387823,
-  "sha256": "58a47436b97f4ff575d701b77ec1dc16e12d97f70516276a21d011dcea650c2d",
+  "versionCode": 59,
+  "versionName": "4.4.5",
+  "releaseDate": "2026-12-23",
+  "apkUrl": "https://github.com/tevfikgoksu76/SilaTVPro/releases/download/v4.4.5-v59/SilaTVPRO_4.4.5_v59_Release.apk",
+  "apkSizeBytes": 16453359,
+  "sha256": "d86dfdddbc326aa21a1da4247b1b5ce937a01556f37c284c9750ab0168cec569",
   "mandatory": false,
   "changes": [
-    "🤖 AI Smart IPTV Finder: yapay zekâ destekli IPTV keşif ve arama",
-    "🎬 Film / Dizi Bul ekranı, filtreler ve poster görünümü geliştirildi",
-    "🔎 Yeni Çıkanlar bölümüne arama desteği eklendi",
-    "🌐 Kişisel film ve dizi oynatma kaynakları ekleme ve yönetme",
-    "🔗 Film ve dizi detaylarında Sitelerimde Ara özelliği",
-    "📺 IPTV Liste Keşfi geliştirmeleri",
-    "🛡️ R2 reklam engelleme varsayılan olarak açık",
-    "💾 Kaynaklar ve yer imleri için yedekleme ve geri yükleme iyileştirmeleri",
-    "⚡ Hata düzeltmeleri, performans ve kararlılık iyileştirmeleri",
-    "📡 Kota dostu kullanım iyileştirmeleri"
+    "🤖 AI Smart IPTV Finder: yapay zekâ destekli IPTV keşif ve arama deneyimi",
+    "📺 IPTV Liste Keşfi bölümünde geliştirmeler",
+    "⚡ Uygulama açılış hızı, performans ve kararlılık iyileştirmeleri",
+    "🎨 Kullanıcı arayüzü ve kullanım deneyiminde düzenlemeler",
+    "🛠️ Hata düzeltmeleri ve genel iyileştirmeler"
   ]
 }
