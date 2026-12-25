@@ -1,0 +1,3 @@
+# ONAYLI SILME LISTESI
+# Listeden bir kayit YALNIZ buraya yayin adresi yazilirsa cikar. Her satira bir adres.
+# Bos birakildiginda hicbir kayit silinmez.

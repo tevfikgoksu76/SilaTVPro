@@ -24,6 +24,7 @@ fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
 
 const n = Math.max(1, Math.ceil(buf.length / CHUNK));
+const parts = []; // her parçanın kendi özeti: Worker eski/karışık parçayı bütün listeyi özetlemeden yakalar
 
 for (let i = 0; i < n; i++) {
   const part = buf.subarray(
@@ -31,6 +32,7 @@ for (let i = 0; i < n; i++) {
     Math.min((i + 1) * CHUNK, buf.length)
   );
 
+  parts.push(crypto.createHash("sha256").update(part).digest("hex"));
   fs.writeFileSync(
     path.join(dir, String(i).padStart(3, "0")),
     part
@@ -42,6 +44,7 @@ const meta = {
   chunkBytes: CHUNK,
   totalBytes: buf.length,
   sha256: crypto.createHash("sha256").update(buf).digest("hex"),
+  parts,
   generatedAt: new Date().toISOString(),
 };
 

@@ -20,6 +20,7 @@ export const HEALTH_CFG = {
   ST_TEMP: "TEMPORARY_FAILURE",
   ST_DEAD: "DEAD",
   ST_UNKNOWN: "UNKNOWN",
+  PASSIVE_RECHECK_MS: 72 * 3600 * 1000,   // kesin 404'lü (pasif) kayıt 3 günde bir yeniden denenir
   GUARD_FAIL_RATIO: 0.70,       // bir turda DOGRULANMIS basarisizlik (ok===false) orani, KESIN sonuclar
                                 // (saglikli+dogrulanmis-basarisiz) icinde bunu asarsa -> sonuclar state'e YAZILMAZ.
                                 // BELIRSIZ sonuclar (neterr/timeout/5xx/401/403/429/451) bu orana GIRMEZ.
@@ -181,6 +182,26 @@ export function classifyResponse(status, opts = {}) {
   return { ok: null, hard: false };
 }
 
+/** Ölüm KANITI sayılan yanıtlar: yalnız sunucunun açıkça "yok" dediği kodlar. */
+export function isDeathProof(code) { return code === 404 || code === 410; }
+
+/**
+ * Kanıtsız DEAD'leri korumaya al: eski kural bağlantı hatası/5xx/403'ü de "ölüm" sayıyordu. Kural düzeltildi, ama
+ * eskiden DEAD yazılan kayıt belirsiz yanıt aldıkça DEAD kalıyordu. Son yanıtı 404/410 OLMAYAN DEAD → UNKNOWN (listede
+ * kalır, yeniden kontrol edilir). 404/410 kanıtlı DEAD, HEALTHY, TEMP ve UNKNOWN DEĞİŞMEZ.
+ */
+export function rescueUnprovenDead(state) {
+  const out = {}; let rescued = 0;
+  for (const k in (state || {})) {
+    const r = state[k];
+    if (r && r.status === HEALTH_CFG.ST_DEAD && !isDeathProof(r.code)) {
+      out[k] = { ...r, status: HEALTH_CFG.ST_UNKNOWN, fails: 0 };
+      rescued++;
+    } else out[k] = r;
+  }
+  return { state: out, rescued };
+}
+
 /**
  * Önceki kayıt + yeni probe → yeni kayıt. 3-strike durum makinesi.
  */
@@ -207,8 +228,24 @@ export function nextRecord(prev, probe, now) {
     rec.status = p.status || HEALTH_CFG.ST_UNKNOWN;
     rec.fails = p.fails | 0;
     if (hasPrev && Number.isFinite(p.ts)) rec.ts = p.ts;
+    // Kanıtlı DEAD'in kodu (404/410) belirsiz bir yanıtla silinmez; yoksa kanıtsız sanılıp korumaya alınırdı.
+    if (rec.status === HEALTH_CFG.ST_DEAD && isDeathProof(p.code)) rec.code = p.code;
   }
+  // Pasif kayıt geçmişi: ne zaman pasif oldu, son denemede ne yanıt geldi, ne zaman yeniden çalıştı.
+  rec.last = probe.error ? String(probe.error).split(":")[0] : (probe.httpStatus ?? 0);
+  if (isPassive(rec)) rec.pasifTs = p.pasifTs ?? (isPassive(p) ? (p.ts || now) : now);
+  else if (isPassive(p)) rec.donusTs = now;
+  else if (p.donusTs) rec.donusTs = p.donusTs;
   return rec;
+}
+
+/** Kesin 404/410 ile ölü sayılmış kayıt: ana listede durur, uygulamaya gönderilmez. */
+export function isPassive(r) { return !!r && r.status === HEALTH_CFG.ST_DEAD && isDeathProof(r.code) && (r.fails | 0) >= HEALTH_CFG.DEAD_THRESHOLD; }
+
+/** Bir kaydın sıradaki denetim zamanı. Pasifte son DENEMEDEN sayılır; belirsiz yanıt da planı ilerletir. */
+export function nextCheckAt(r, ttl = HEALTH_CFG.HEALTH_TTL_MS, passiveTtl = HEALTH_CFG.PASSIVE_RECHECK_MS) {
+  if (!r) return 0;
+  return isPassive(r) ? (r.lastAttemptTs || r.ts || 0) + passiveTtl : (r.ts || 0) + ttl;
 }
 
 /**
@@ -339,7 +376,8 @@ export async function scanAll(masterText, prevState, opts = {}) {
   breakdown.checkable = targets.length;
 
   // state'i buda: yalnız güncel master'daki checkable URL kayıtlarını taşı (sınırsız büyümeyi önle).
-  const prev = prevState && typeof prevState === "object" ? prevState : {};
+  const rescue = rescueUnprovenDead(prevState && typeof prevState === "object" ? prevState : {});
+  const prev = rescue.state;
   const state = {};
   for (const tg of targets) if (prev[tg.key]) state[tg.key] = prev[tg.key];
 
@@ -347,7 +385,7 @@ export async function scanAll(masterText, prevState, opts = {}) {
   // BELİRSİZ sonuçta ts korunur ki eski DEAD/TEMP kayıtlar yeniden kontrol edilebilsin.
   // LIMIT kullaniminda kalici neterr alan ilk grup listeyi bloke etmesin diye son deneme zamani
   // (lastAttemptTs) en eski olan adaylari once kontrol et; hic denenmemisler de once gelir.
-  let toCheck = targets.filter((x) => { const p = state[x.key]; return !p || (t - (p.ts || 0) >= ttl); });
+  let toCheck = targets.filter((x) => t >= nextCheckAt(state[x.key], ttl, opts.passiveTtlMs ?? HEALTH_CFG.PASSIVE_RECHECK_MS));
   toCheck.sort((a, b) => (state[a.key]?.lastAttemptTs || 0) - (state[b.key]?.lastAttemptTs || 0));
   if (limit && limit > 0) toCheck = toCheck.slice(0, limit);
 
@@ -401,7 +439,7 @@ export async function scanAll(masterText, prevState, opts = {}) {
   return {
     state, breakdown, checked, timeouts, neterrs,
     confirmedFails: confirmedFailThisRun, uncertain: uncertainThisRun,
-    guardTripped, stats: computeStats(state, t),
+    guardTripped, rescued: rescue.rescued, stats: computeStats(state, t),
   };
 }
 

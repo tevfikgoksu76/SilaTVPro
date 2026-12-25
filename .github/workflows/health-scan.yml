@@ -6,232 +6,77 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: "Bu run'da en çok kaç URL kontrol edilsin? İlk bootstrap için 8000 önerilir."
+        description: "Bu çalışmada en çok kaç adres kontrol edilsin?"
         required: false
         default: "8000"
-      force_publish:
-        description: "YAYIN korumasini (kucilme/no-op) ATLA. YALNIZ kurtarma run'i icin '1' yap; normalde '0'."
-        required: false
-        default: "0"
-      allow_bootstrap:
-        description: "GERCEK ILK KURULUM: onceki hstate/snapshot YOKKEN bos state + ilk yayina izin ver. Normalde '0'."
-        required: false
-        default: "0"
       dry_run:
-        description: "GUVENLI TEST MODU: '1' iken Cloudflare KV'ye HICBIR yazma yapilmaz (yalniz raporlanir). Gercek yayin icin '0'."
+        description: "1 = deneme, hiçbir şey yazılmaz. 0 = denetimler geçerse yayınla."
         required: false
         default: "1"
+      kucuk_kaynak:
+        description: "Yeni dosya yayındakinin yarısından küçükse yine de sürsün mü? (Eski kayıtlar her durumda korunur.)"
+        required: false
+        default: "0"
 
 concurrency:
   group: silatv-health-scan
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
+env:
+  # Elle çalıştırmada girilen değer; zamanlanmış çalışmada yalnız OTOMATIK_YAYIN depo değişkeni "1" ise yayın yapılır.
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run || (vars.OTOMATIK_YAYIN == '1' && '0' || '1') }}
+
 jobs:
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Önceki state'i KV'den indir (hstate ZORUNLU; snap:stats dogrulanir)
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ALLOW_BOOTSTRAP: ${{ github.event.inputs.allow_bootstrap || '0' }}
-        run: |
-          set -eo pipefail
-          NS="${{ secrets.CF_KV_NAMESPACE_ID }}"
-          ALLOW_BOOTSTRAP="${ALLOW_BOOTSTRAP:-0}"
+      - name: Testler (biri bile düşerse yayın yok)
+        run: node --test tools/health-scan/*.test.mjs
 
-          # KV okumasini UC duruma ayir: DATA (veri var) | EMPTY (KESIN "yok") | FAIL (network/auth/format).
-          # Yalniz KESIN "yok" ilk-kurulum adayidir; FAIL ASLA ilk kurulum sayilmaz.
-          read_kv () {  # $1=key  $2=outfile -> stdout: DATA|EMPTY|FAIL
-            # EMPTY YALNIZ wrangler'in KESIN "anahtar yok" mesajiyla: tam "Value not found" ibaresi
-            # (bu ortamda GOZLENEN gercek cikti). Genel "not found", numerik kod (10009), "does not exist",
-            # DNS (ENOTFOUND), timeout, auth ve BILINMEYEN hatalar -> FAIL (hicbir KV yazma).
-            # NOT: gevsek 'not[ _-]?found' deseni "ENOTFOUND" DNS hatasini da eslerdi; bu yuzden tam ibare.
-            if npx --yes wrangler@3 kv key get --namespace-id "$NS" "$1" > "$2" 2>"$2.err"; then
-              echo DATA
-            elif grep -qiE 'value not found' "$2.err"; then
-              echo EMPTY
-            else
-              echo FAIL
-            fi
-          }
+      - name: Yayındaki listeyi indir ve doğrula
+        run: bash tools/health-scan/kv.sh indir
 
-          HSTATE_STATUS="$(read_kv hstate state.json)"
-          SNAP_STATUS="$(read_kv snap:stats prev_stats.json)"
-          echo "HSTATE=$HSTATE_STATUS  SNAP_STATS=$SNAP_STATUS  ALLOW_BOOTSTRAP=$ALLOW_BOOTSTRAP"
-
-          # --- hstate FAIL: gercek okuma hatasi -> bootstrap BILE gecersiz -> DUR (tarama+yayin yok). ---
-          if [ "$HSTATE_STATUS" = "FAIL" ]; then
-            echo "::error::hstate KV okumasi BASARISIZ (network/auth/format). Ilk kurulum SAYILMAZ -> DUR."; cat state.json.err || true; exit 1
-          fi
-
-          BOOT=0
-          if [ "$HSTATE_STATUS" = "DATA" ]; then
-            # gecerli, bos-olmayan JSON nesnesi dogrula (bozuk JSON -> DUR, ilk kurulum SAYILMAZ)
-            KC="$(node -e 'try{const s=JSON.parse(require("fs").readFileSync("state.json","utf8"));process.stdout.write(String(s&&typeof s==="object"&&!Array.isArray(s)?Object.keys(s).length:-1))}catch(e){process.stdout.write("-1")}')"
-            if [ "$KC" = "-1" ]; then echo "::error::hstate bozuk JSON -> DUR"; exit 1; fi
-            if [ "$KC" = "0" ];  then echo "::error::hstate bos nesne -> DUR"; exit 1; fi
-            echo "hstate kayit: $KC"
-          else
-            # HSTATE_STATUS=EMPTY (KESIN yok). Ilk kurulum ancak: allow_bootstrap=1 VE snap:stats de KESIN yok.
-            if [ "$ALLOW_BOOTSTRAP" != "1" ]; then echo "::error::hstate YOK (EMPTY) ve allow_bootstrap!=1 -> DUR"; exit 1; fi
-            if [ "$SNAP_STATUS" = "FAIL" ]; then echo "::error::bootstrap istendi ama snap:stats okumasi BASARISIZ -> ilk kurulum DOGRULANAMAZ -> DUR"; exit 1; fi
-            if [ "$SNAP_STATUS" = "DATA" ]; then echo "::error::hstate YOK ama snap:stats VAR -> tutarsiz, ilk kurulum DEGIL -> DUR"; exit 1; fi
-            echo '{}' > state.json
-            BOOT=1
-            echo "GERCEK ILK KURULUM dogrulandi (hstate+snap:stats KESIN yok, allow_bootstrap=1)"
-          fi
-
-          # --- snap:stats durum -> PREV_STATS_OK yalniz GERCEK read FAILURE'da 0 (DATA/EMPTY = okuma basarili=1) ---
-          if [ "$SNAP_STATUS" = "FAIL" ]; then
-            PREV_STATS_OK=0
-            echo "::warning::snap:stats okumasi BASARISIZ -> PREV_STATS_OK=0 (scan.mjs yayini DURDURUR; bootstrap/force asamaz)"; cat prev_stats.json.err || true
-          else
-            PREV_STATS_OK=1
-          fi
-          PK=""
-          if [ "$SNAP_STATUS" = "DATA" ]; then
-            PK="$(node -e 'try{const s=JSON.parse(require("fs").readFileSync("prev_stats.json","utf8"));const k=s&&s.clean&&s.clean.kept;process.stdout.write(Number.isFinite(k)?String(k):"")}catch(e){process.stdout.write("")}')"
-          fi
-          # NOT: scan.mjs'e GECEN ALLOW_BOOTSTRAP = BOOT (workflow'un DOGRULADIGI deger), ham girdi DEGIL.
-          echo "PREV_KEPT=$PK"               >> "$GITHUB_ENV"
-          echo "PREV_STATS_OK=$PREV_STATS_OK" >> "$GITHUB_ENV"
-          echo "ALLOW_BOOTSTRAP=$BOOT"        >> "$GITHUB_ENV"
-          echo "OZET: HSTATE=$HSTATE_STATUS SNAP=$SNAP_STATUS PREV_KEPT=${PK:-yok} PREV_STATS_OK=$PREV_STATS_OK BOOT=$BOOT"
-
-      - name: Health scan
+      - name: Birleştir, tara, denetle
         env:
           M3U_SOURCE_URL: ${{ secrets.M3U_SOURCE_URL }}
           SOURCE_UA: "SilaTVPRO/4.0.4"
-          STATE_FILE: state.json
-          OUT_DIR: out
           CONCURRENCY: "100"
-          LIMIT: ${{ github.event.inputs.limit || '0' }}
-          # PREV_KEPT / PREV_STATS_OK / ALLOW_BOOTSTRAP: onceki adimda $GITHUB_ENV'e yazildi ->
-          # ayni job'un SONRAKI adimlarina OTOMATIK env olarak miras kalir; scan.mjs process.env'den okur.
-          # Acik "${{ env.X }}" mapping'i gereksiz (ifade-baglami cozumune bagimli), kullanilmadi.
-          MIN_PUBLISH_RATIO: "0.80"
-          FORCE_PUBLISH: ${{ github.event.inputs.force_publish || '0' }}
+          LIMIT: ${{ github.event.inputs.limit || '8000' }}
+          MAX_ENTRIES: ${{ vars.AZAMI_KAYIT || '60000' }}
+          MAX_LINES: ${{ vars.AZAMI_SATIR || '200000' }}
+          ALLOW_SMALL_SOURCE: ${{ github.event.inputs.kucuk_kaynak || '0' }}
         run: node tools/health-scan/scan.mjs
 
-      - name: Snapshot (chunked + atomic manifest) + state'i KV'ye yükle
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          DRY_RUN: ${{ github.event.inputs.dry_run || '1' }}
-        run: |
-          set -euo pipefail
-          NS="${{ secrets.CF_KV_NAMESPACE_ID }}"
+      - name: Raporları sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapor
+          path: |
+            out/stats.json
+            out/pasif.json
+            out/rapor/
+          retention-days: 90
+          if-no-files-found: ignore
 
-          # --- DRY_RUN (GUVENLI TEST MODU) DOGRULAMASI: YAZMA ASAMASINDAN ONCE ---
-          # Gecersiz deger -> yazma asamasina GECMEDEN job DUSER. Varsayilan "1" (guvenli).
-          DRY_RUN="${DRY_RUN:-1}"
-          if [ "$DRY_RUN" != "0" ] && [ "$DRY_RUN" != "1" ]; then
-            echo "::error::Gecersiz DRY_RUN='$DRY_RUN' (yalniz '0' veya '1'). Yazma asamasina GECILMEDEN DUR."; exit 1
-          fi
-          if [ "$DRY_RUN" = "1" ]; then
-            echo "=================================================================="
-            echo " DRY_RUN=1 (GUVENLI TEST MODU) -> Cloudflare KV'ye HICBIR yazma YOK."
-            echo " Tum 'kv key put' islemleri (chunk/stats/hstate/manifest) yalniz RAPORLANIR."
-            echo " Mevcut snapshot, manifest, hstate ve snap:stats AYNEN KORUNUR."
-            echo "=================================================================="
-          fi
+      - name: Yayınla (dry_run=1 iken yalnız rapor)
+        run: bash tools/health-scan/kv.sh yayinla
 
-          # KV YAZMA SARMALAYICI: DRY_RUN=1 iken gercek 'kv key put' CALISTIRMAZ, yalniz raporlar.
-          kvput () {  # $1=key ; kalan arg: wrangler put parametreleri ( or. --path <f>)
-            local key="$1"; shift
-            if [ "$DRY_RUN" = "1" ]; then
-              local info=""
-              if [ "${1:-}" = "--path" ] && [ -f "${2:-}" ]; then info=" ($(wc -c < "$2") bytes <- $2)"; fi
-              echo "[DRY_RUN] KV YAZMA ATLANDI: kv key put '$key'$info"
-              return 0
-            fi
-            npx --yes wrangler@3 kv key put --namespace-id "$NS" "$key" "$@"
-          }
-
-          # YAYIN KAPISI: scan.mjs GUVENLI bulduysa out/publish_ok yazar. Yoksa KV'ye HIC yazma ->
-          # aktif snapshot + manifest DEGISMEDEN korunur (kucilme/no-op/bos clean yayilmaz).
-          # NOT: DRY_RUN=1 iken asagidaki tum yazmalar zaten no-op'tur; publish_ok VARSA bile gercek yayin OLMAZ.
-          if [ ! -f out/publish_ok ]; then
-            echo "PUBLISH ATLANDI (out/publish_ok yok) -> aktif snapshot + manifest KORUNUR, KV'ye yazilmiyor"
-            exit 0
-          fi
-
-          # 0) clean.m3u'yu byte-safe chunk'lara böl (KV'ye YAZMAZ)
-          node tools/health-scan/split-clean.mjs
-
-          # 1) AKTIF SLOTU GUVENLI BELIRLE: manifest okumasini UC duruma ayir (DATA / EMPTY / FAIL).
-          #    - FAIL (network/auth/format): HICBIR KV yazmadan DUR (hata durumu "bos manifest" sayilmaz).
-          #    - DATA: active KESIN A ya da B olmali; degilse/bozuk JSON -> DUR (aktif slot belirlenemiyor -> YAZMA).
-          #    - EMPTY (manifest KESIN yok): yalniz DOGRULANMIS ilk kurulumda (BOOT=1) A'ya yaz; aksi halde DUR.
-          #    FORCE_PUBLISH bu adimda kullanilmaz; ALLOW_BOOTSTRAP yalniz EMPTY'yi acar, FAIL'i ASLA.
-          ALLOW_BOOTSTRAP="${ALLOW_BOOTSTRAP:-0}"
-          # EMPTY YALNIZ wrangler'in KESIN "anahtar yok" mesajiyla: tam "Value not found" ibaresi.
-          # Genel "not found", 10009, "does not exist", DNS (ENOTFOUND), timeout, auth, bilinmeyen -> FAIL.
-          # (gevsek 'not[ _-]?found' deseni "ENOTFOUND" DNS hatasini da eslerdi -> tam ibare kullanildi.)
-          if npx --yes wrangler@3 kv key get --namespace-id "$NS" snap:clean:manifest > cur_manifest.json 2>man.err; then
-            MAN_STATUS=DATA
-          elif grep -qiE 'value not found' man.err; then
-            MAN_STATUS=EMPTY
-          else
-            MAN_STATUS=FAIL
-          fi
-          echo "manifest okuma durumu: $MAN_STATUS"
-
-          if [ "$MAN_STATUS" = "FAIL" ]; then
-            echo "::error::snap:clean:manifest OKUNAMADI (network/auth/format). Aktif slot bilinemiyor -> HICBIR KV yazilmadan DUR."; cat man.err || true; exit 1
-          fi
-
-          SLOT=""
-          if [ "$MAN_STATUS" = "DATA" ]; then
-            ACTIVE="$(node -e 'try{const m=JSON.parse(require("fs").readFileSync("cur_manifest.json","utf8"));const a=m&&m.active;process.stdout.write(a==="A"||a==="B"?a:"__BAD__")}catch(e){process.stdout.write("__PARSE_ERR__")}')"
-            if [ "$ACTIVE" = "__PARSE_ERR__" ]; then echo "::error::manifest BOZUK JSON -> DUR (yazma yok)"; exit 1; fi
-            if [ "$ACTIVE" = "A" ]; then SLOT="B"
-            elif [ "$ACTIVE" = "B" ]; then SLOT="A"
-            else echo "::error::manifest var ama active A/B degil (aktif slot belirlenemiyor) -> DUR (yazma yok)"; exit 1
-            fi
-            echo "aktif slot=$ACTIVE -> pasif slota yazilacak=$SLOT"
-          else
-            # MAN_STATUS=EMPTY (manifest KESIN yok)
-            if [ "$ALLOW_BOOTSTRAP" = "1" ]; then
-              SLOT="A"; echo "manifest yok + DOGRULANMIS ilk kurulum (BOOT=1) -> ilk slot=A"
-            else
-              echo "::error::snap:clean:manifest YOK ama ilk kurulum DEGIL (allow_bootstrap!=1) -> DUR (yazma yok)"; exit 1
-            fi
-          fi
-          if [ "$SLOT" != "A" ] && [ "$SLOT" != "B" ]; then echo "::error::slot belirlenemedi -> DUR (yazma yok)"; exit 1; fi
-
-          # 2) PASIF slota TÜM chunk'ları yaz (biri başarısızsa set -e ile job düşer; manifest'e DOKUNULMAZ)
-          N="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("out/clean-parts.json","utf8")).chunks)')"
-          i=0
-          while [ "$i" -lt "$N" ]; do
-            f="$(printf 'out/chunks/%03d' "$i")"
-            kvput "snap:clean:${SLOT}:${i}" --path "$f"
-            i=$((i+1))
-          done
-
-          # 3) stats + hstate (MEVCUT davranış — değişmedi; DRY_RUN=1 iken yalniz raporlanir)
-          kvput snap:stats --path out/stats.json
-          kvput hstate     --path state.json
-
-          # 4) manifest'i DOĞRULA + üret (A/B, chunks>0, totalBytes>0, sha256=64hex). Geçersizse job DÜŞER, manifest güncellenmez.
-          SLOT="$SLOT" node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("out/clean-parts.json","utf8"));const s=process.env.SLOT;const ok=(s==="A"||s==="B")&&Number.isInteger(p.chunks)&&p.chunks>0&&Number.isInteger(p.totalBytes)&&p.totalBytes>0&&typeof p.sha256==="string"&&p.sha256.length===64;if(!ok){console.error("HATA manifest dogrulamasi basarisiz:",JSON.stringify({s,chunks:p.chunks,totalBytes:p.totalBytes,sha256:p.sha256}));process.exit(1);}fs.writeFileSync("out/manifest.json",JSON.stringify({active:s,chunks:p.chunks,chunkBytes:p.chunkBytes,totalBytes:p.totalBytes,sha256:p.sha256,generatedAt:p.generatedAt}));console.log("OK manifest hazir:",fs.readFileSync("out/manifest.json","utf8"));'
-
-          # 5) EN SON: manifest'i yaz (ATOMIK switch). Worker yalnızca manifest'in gösterdiği slotu servis eder.
-          #    DRY_RUN=1 iken bu ATOMIK GECIS de yapilmaz -> aktif slot DEGISMEZ (yalniz raporlanir).
-          if [ "$DRY_RUN" = "1" ]; then echo "[DRY_RUN] GERCEK YAYIN (manifest flip) ATLANDI -> aktif slot=${ACTIVE:-yok} DEGISMEDI, yeni slot=$SLOT yalniz TEST icin hazirlandi"; fi
-          kvput snap:clean:manifest --path out/manifest.json
-
-          # NOT: eski tekil snap:clean'e DOKUNULMAZ (fallback olarak korunur, silinmez).
+      - name: Bütünlük denetimi (yalnız okur)
+        run: bash tools/health-scan/kv.sh dogrula
 
       - name: Özet
         run: cat out/stats.json

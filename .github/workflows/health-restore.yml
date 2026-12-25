@@ -1,0 +1,43 @@
+name: SilaTV Geri Yükleme
+
+on:
+  workflow_dispatch:
+    inputs:
+      kaynak:
+        description: "listele = yedekleri göster; onceki = bir önceki yayın; ya da 12 haneli yedek numarası"
+        required: true
+        default: "listele"
+      dry_run:
+        description: "1 = deneme, hiçbir şey yazılmaz. 0 = geri yükle."
+        required: false
+        default: "1"
+
+concurrency:
+  group: silatv-health-scan
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  geri-yukle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
+      DRY_RUN: ${{ github.event.inputs.dry_run || '1' }}
+      KAYNAK: ${{ github.event.inputs.kaynak }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Geri yükle
+        run: |
+          set -euo pipefail
+          if [ "$KAYNAK" = "listele" ]; then bash tools/health-scan/kv.sh yedekler; exit 0; fi
+          [[ "$KAYNAK" =~ ^(onceki|[0-9a-f]{12})$ ]] || { echo "::error::kaynak 'listele', 'onceki' ya da 12 haneli yedek numarası olmalı"; exit 1; }
+          bash tools/health-scan/kv.sh geri-yukle "$KAYNAK"
+          bash tools/health-scan/kv.sh dogrula
