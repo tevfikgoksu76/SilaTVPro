@@ -171,8 +171,7 @@ export function passivePlan(merged, app, state, servedText, now, { passiveTtl = 
 }
 
 const cell = (s) => { s = String(s ?? ""); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-/** Rapor CSV'si: adresin yalnız sunucu adı yazılır (adreslerde erişim anahtarı olabilir). */
+/** Rapor CSV'si: adres de sunucu adı da YAZILMAZ (depo herkese açık; raporu GitHub'a giren herkes indirebilir). */
 export function toCsv(entries, extra = []) {
-  const host = (u) => { try { return new URL(u).host; } catch { return u.split(":")[0]; } };
-  return "\uFEFF" + [["ad", "grup", "tur", "sunucu", ...extra], ...entries.map((e) => [e.name, e.group, typeOf(e), host(e.url), ...extra.map((k) => e[k])])].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  return "\uFEFF" + [["ad", "grup", "tur", ...extra], ...entries.map((e) => [e.name, e.group, typeOf(e), ...extra.map((k) => e[k])])].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }

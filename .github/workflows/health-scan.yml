@@ -67,7 +67,6 @@ jobs:
           name: rapor
           path: |
             out/stats.json
-            out/pasif.json
             out/rapor/
           retention-days: 90
           if-no-files-found: ignore
