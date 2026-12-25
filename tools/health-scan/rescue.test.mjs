@@ -40,3 +40,13 @@ test("dry_run mesaji", () => {
   assert.doesNotMatch(publishMessage(ok, { kept: 1, prevKept: 1, dryRun: false }), /yazılmadı/);
   assert.match(publishMessage({ publish: false, reason: "shrink" }, { kept: 1, prevKept: 9, dryRun: true }), /ATLANDI: shrink/);
 });
+
+test("pasiflerin topluca 404 vermesi ariza sayilmaz: calisanlar geri doner; gercek toplu ariza hala yakalanir", async () => {
+  const { scanAll, isPassive, urlKeyHex: K } = await import("./health-core.mjs"), u = (i) => `http://k${i}.example/f.mp4`, N = 60, now = Date.now();
+  const m = "#EXTM3U\n" + Array.from({ length: N }, (_, i) => `#EXTINF:-1,F${i}\n${u(i)}\n`).join("");
+  const kur = (pasif) => Object.fromEntries(Array.from({ length: N }, (_, i) => [K(u(i)), i < pasif ? { status: "DEAD", code: 404, fails: 3, ts: 1, lastAttemptTs: 1 } : { status: "HEALTHY", code: 200, fails: 0, ts: 1, lastAttemptTs: 1 }]));
+  const tara = (st, iyi) => scanAll(m, st, { fetchImpl: async (a) => new Response("x", { status: iyi(+String(a).match(/k(\d+)/)[1]) ? 200 : 404 }), now: () => now, ttlMs: 0 });
+  const r = await tara(kur(50), (i) => i < 5 || i >= 50);
+  assert.equal(r.guardTripped, false); assert.equal(Object.values(r.state).filter(isPassive).length, 45);
+  assert.equal((await tara(kur(0), () => false)).guardTripped, true);
+});

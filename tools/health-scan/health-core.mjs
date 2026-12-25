@@ -391,6 +391,7 @@ export async function scanAll(masterText, prevState, opts = {}) {
 
   let idx = 0, checked = 0, timeouts = 0, neterrs = 0, healthyThisRun = 0,
       confirmedFailThisRun = 0, uncertainThisRun = 0;
+  let expectedFail = 0; // zaten pasif olan kayitlarin beklenen 404'leri
   const updates = new Map();   // tur sonuclari; oran-guard'tan GECERSE state'e islenir
   async function worker() {
     while (idx < toCheck.length) {
@@ -399,7 +400,7 @@ export async function scanAll(masterText, prevState, opts = {}) {
       if (probe.error === "timeout") timeouts++;
       else if (probe.error && probe.error.startsWith("neterr")) neterrs++;
       if (probe.ok === true) healthyThisRun++;
-      else if (probe.ok === false) confirmedFailThisRun++;
+      else if (probe.ok === false) { confirmedFailThisRun++; if (isPassive(state[cur.key])) expectedFail++; }
       else uncertainThisRun++;
       updates.set(cur.key, nextRecord(state[cur.key], probe, nowFn()));
       checked++;
@@ -409,9 +410,12 @@ export async function scanAll(masterText, prevState, opts = {}) {
   await Promise.all(pool);
 
   // Yalniz kesin cevaplar (ok===true/false) guard oranina girer. Belirsiz ag sonuclari olum kaniti degildir.
-  const decisiveThisRun = healthyThisRun + confirmedFailThisRun;
+  // Zaten pasif olan kaydin yine 404 vermesi beklenen sonuctur; ariza isareti degildir. Yoksa pasiflerin topluca
+  // yeniden denendigi tur "sistemik ariza" sayilir ve yeniden calisan kayitlar geri donemezdi.
+  const newFails = confirmedFailThisRun - expectedFail;
+  const decisiveThisRun = healthyThisRun + newFails;
   const guardTripped = decisiveThisRun >= HEALTH_CFG.GUARD_MIN_SAMPLES &&
-                       confirmedFailThisRun > decisiveThisRun * HEALTH_CFG.GUARD_FAIL_RATIO;
+                       newFails > decisiveThisRun * HEALTH_CFG.GUARD_FAIL_RATIO;
   if (!guardTripped) {
     for (const [k, rec] of updates) state[k] = rec;
   } else {
