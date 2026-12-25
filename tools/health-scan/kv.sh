@@ -19,7 +19,11 @@ sha () { sha256sum "$1" | cut -d' ' -f1; }
 # $1=anahtar $2=dosya -> 0 veri var, 3 KESIN yok, 1 okuma hatasi (hata ASLA "yok" sayilmaz)
 kvget () {
   if npx --yes wrangler@3 kv key get --namespace-id "$NS" "$1" > "$2" 2> "$2.err"; then rm -f "$2.err"; return 0; fi
-  grep -qi 'value not found' "$2.err" && return 3; cat "$2.err" >&2; return 1
+  # wrangler surumune gore metin degisir ("Value not found" ya da "... - 404: Not Found"). Metin tek basina kanit sayilmaz:
+  # anahtar listesi de okunur; liste okunamazsa ya da anahtar listede varsa bu bir OKUMA HATASIDIR.
+  if grep -qiE 'value not found|/values/[^ ]+ - 404: Not Found' "$2.err" && npx --yes wrangler@3 kv key list --namespace-id "$NS" --prefix "$1" > "$2.liste" 2>> "$2.err" \
+    && node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(Array.isArray(l)&&!l.some(k=>k.name===process.argv[2])?0:1)' "$2.liste" "$1" 2>> "$2.err"; then rm -f "$2.err" "$2.liste" "$2"; return 3; fi
+  cat "$2.err" >&2; return 1
 }
 kvput () { # $1=anahtar $2=dosya, kalani wrangler secenekleri
   local a="$1" d="$2"; shift 2

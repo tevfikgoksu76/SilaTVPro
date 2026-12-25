@@ -15,7 +15,8 @@ async function kur(yayin, kaynak) {
   // Sahte npx: `npx --yes wrangler@3 kv key get|put --namespace-id NS ANAHTAR [--path D]`
   fs.writeFileSync(path.join(bin, "npx"), `#!/usr/bin/env bash
 op="$5"; key="$8"; [ "$7" = "TEST" ] || exit 9; f="$KVDIR/$(echo "$key" | tr ':' '_')"
-if [ "$op" = get ]; then [ "$key" = "\${OKUMA_BOZ:-}" ] && { echo "ENOTFOUND api.cloudflare.com" >&2; exit 1; }; [ -f "$f" ] || { echo "Value not found" >&2; exit 1; }; cat "$f"
+if [ "$op" = get ]; then [ "$key" = "\${OKUMA_BOZ:-}" ] && { echo "ENOTFOUND api.cloudflare.com" >&2; exit 1; }; [ "$key" = "\${SAHTE_404:-}" ] && { echo "Failed to fetch https://api.cloudflare.com/x/values/k - 404: Not Found" >&2; exit 1; }; [ -f "$f" ] || { echo "Failed to fetch https://api.cloudflare.com/client/v4/accounts/x/storage/kv/namespaces/y/values/$(echo "$key" | sed 's/:/%3A/g') - 404: Not Found);" >&2; exit 1; }; cat "$f"
+elif [ "$op" = list ]; then [ -z "\${LISTE_BOZ:-}" ] || exit 1; k="$9"; g="$KVDIR/$(echo "$k" | tr ':' '_')"; [ -f "$g" ] && echo "[{\"name\":\"$k\"}]" || echo "[]"
 elif [ "$op" = put ]; then echo "$key" >> "$KVDIR/../yazilan"; [ "$key" = "\${YAZMA_BOZ:-}" ] && exit 1; [ "$key" = "\${SESSIZ_BOZ:-}" ] && { echo bozuk > "$f"; exit 0; }; cp "\${10}" "$f"
 else exit 9; fi
 `.replace('op="$5"', 'op="$5"'), { mode: 0o755 });
@@ -80,6 +81,7 @@ test("her ariza yayindaki listeyi oldugu gibi birakir", async () => {
   const dene = async (ad, ek, kaynak = L(A, D), kod = 200) => { const o = await kur(ilk, kaynak); o.kod = kod; const r = await o.hepsi({ DRY_RUN: "0", ...ek }); assert.equal(o.uygulama(), ilk, ad); assert.doesNotMatch(r.c, /YAYINLANDI/, ad); o.bitir(); return r; };
   await dene("kaynak 500", {}, "x", 500); await dene("html", {}, "<html></html>"); await dene("bos", {}, ""); await dene("yarim", {}, L(D));
   for (const k of ["snap:clean:manifest", "snap:clean:A:0", "snap:master:manifest", "hstate", "snap:stats"]) assert.equal((await dene("okuma " + k, { OKUMA_BOZ: k })).kod, 1);
+  assert.equal((await dene("404 geldi ama anahtar listede var", { SAHTE_404: "hstate" })).kod, 1); assert.equal((await dene("anahtar listesi okunamadi", { LISTE_BOZ: "1" })).kod, 1);
   for (const k of ["yedek:dizin", "snap:master:A:0", "snap:master:manifest", "snap:clean:B:0", "snap:stats", "hstate", "snap:pasif", "snap:clean:manifest:prev", "snap:clean:manifest"]) assert.equal((await dene("yazma " + k, { YAZMA_BOZ: k })).kod, 1);
   const ilkNo = sha(ilk).slice(0, 12); assert.equal((await dene("yedek yazilamadi", { YAZMA_BOZ: `yedek:${ilkNo}:liste:0` })).kod, 1); assert.match((await dene("yedek sessiz bozuk", { SESSIZ_BOZ: `yedek:${ilkNo}:liste:0` })).c, /yedek bozuk/);
   assert.match((await dene("sessiz bozulma", { SESSIZ_BOZ: "snap:clean:B:0" })).c, /uyusmuyor/);
