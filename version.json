@@ -1,16 +1,18 @@
 {
-  "versionCode": 59,
-  "versionName": "4.4.5",
-  "releaseDate": "2026-12-23",
-  "apkUrl": "https://github.com/tevfikgoksu76/SilaTVPro/releases/download/v4.4.5-v59/SilaTVPRO_4.4.5_v59_Release.apk",
-  "apkSizeBytes": 16453359,
-  "sha256": "d86dfdddbc326aa21a1da4247b1b5ce937a01556f37c284c9750ab0168cec569",
+  "versionCode": 76,
+  "versionName": "5.0.0",
+  "releaseDate": "2026-12-31",
+  "apkUrl": "https://github.com/tevfikgoksu76/SilaTVPro/releases/download/v5.0.0/SILA_TV_PRO_5.0.0.apk",
+  "apkSizeBytes": 55963767,
+  "sha256": "9235346f2401ca3ee6c4be8ae4089b4483d156d7bdc0043d8d1294e1e903bc7a",
   "mandatory": false,
   "changes": [
-    "🤖 AI Smart IPTV Finder: yapay zekâ destekli IPTV keşif ve arama deneyimi",
-    "📺 IPTV Liste Keşfi bölümünde geliştirmeler",
-    "⚡ Uygulama açılış hızı, performans ve kararlılık iyileştirmeleri",
-    "🎨 Kullanıcı arayüzü ve kullanım deneyiminde düzenlemeler",
-    "🛠️ Hata düzeltmeleri ve genel iyileştirmeler"
+    "⚡ Daha hızlı uygulama açılışı ve geliştirilmiş performans",
+    "📺 Canlı TV için yapay zekâ destekli Türkçe altyazı ve seslendirme",
+    "🎬 Film ve diziler için yapay zekâ destekli Türkçe altyazı ve seslendirme",
+    "🌍 Ülke ve türe göre içerik keşfetme",
+    "🎮 Android TV kumanda navigasyonunda iyileştirmeler",
+    "🎥 Ana ekrana yeni tanıtım videosu",
+    "🛠️ Genel kararlılık ve performans iyileştirmeleri"
   ]
 }
