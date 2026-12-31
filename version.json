@@ -1,18 +1,18 @@
 {
-  "versionCode": 79,
-  "versionName": "5.0.2",
-  "releaseDate": "2027-01-01",
-  "apkUrl": "https://github.com/tevfikgoksu76/SilaTVPro/releases/download/v5.0.2/SILA_TV_5.0.2.apk",
-  "apkSizeBytes": 0,
-  "sha256": "",
+  "versionCode": 76,
+  "versionName": "5.0.0",
+  "releaseDate": "2026-12-31",
+  "apkUrl": "https://github.com/tevfikgoksu76/SilaTVPro/releases/download/v5.0.0/SILA_TV_PRO_5.0.0.apk",
+  "apkSizeBytes": 55963767,
+  "sha256": "9235346f2401ca3ee6c4be8ae4089b4483d156d7bdc0043d8d1294e1e903bc7a",
   "mandatory": false,
   "changes": [
-    "🔧 Canlı Çeviri açıldığında oluşan HLS oynatma hatası giderildi",
-    "📺 HLS ve WebVTT altyazı uyumluluğu iyileştirildi",
-    "🤖 Gemini AI Türkçe altyazı ve seslendirme kararlılığı geliştirildi",
-    "🎬 Media3 ExoPlayer altyazı işleme sistemi iyileştirildi",
-    "▶️ Farklı yayın türlerinde oynatma kararlılığı artırıldı",
-    "🔗 Harici oynatıcıya yayın türü ve HTTP başlıkları aktarımı iyileştirildi",
-    "🛠️ Ek oynatma hataları düzeltildi"
+    "⚡ Daha hızlı uygulama açılışı ve geliştirilmiş performans",
+    "📺 Canlı TV için yapay zekâ destekli Türkçe altyazı ve seslendirme",
+    "🎬 Film ve diziler için yapay zekâ destekli Türkçe altyazı ve seslendirme",
+    "🌍 Ülke ve türe göre içerik keşfetme",
+    "🎮 Android TV kumanda navigasyonunda iyileştirmeler",
+    "🎥 Ana ekrana yeni tanıtım videosu",
+    "🛠️ Genel kararlılık ve performans iyileştirmeleri"
   ]
 }
