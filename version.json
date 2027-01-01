@@ -1,18 +1,17 @@
 {
-  "versionCode": 79,
-  "versionName": "5.0.2",
+  "versionCode": 80,
+  "versionName": "5.0.3",
   "releaseDate": "2027-01-01",
-  "apkUrl": "https://github.com/tevfikgoksu76/SilaTVPro/releases/download/v5.0.2/SILA_TV_5.0.2.apk",
-  "apkSizeBytes": 55976173,
-  "sha256": "cb9ddd0365e7910f007eaef32a7cb9963148c9d653b7638fae8f60f6deb0efd3",
+  "apkUrl": "https://github.com/tevfikgoksu76/SilaTV/releases/download/v5.0.3/SILA_TV_5.0.3.apk",
+  "apkSizeBytes": 55973277,
+  "sha256": "c64c0d621a5d716fd6e9dae405c49023acbff1d013d7d3a7d870b33b92ef61f6",
   "mandatory": false,
   "changes": [
-    "🔧 Canlı Çeviri açıldığında oluşan HLS oynatma hatası giderildi",
-    "📺 HLS ve WebVTT altyazı uyumluluğu iyileştirildi",
-    "🤖 Gemini AI Türkçe altyazı ve seslendirme kararlılığı geliştirildi",
-    "🎬 Media3 ExoPlayer altyazı işleme sistemi iyileştirildi",
-    "▶️ Farklı yayın türlerinde oynatma kararlılığı artırıldı",
-    "🔗 Harici oynatıcıya yayın türü ve HTTP başlıkları aktarımı iyileştirildi",
-    "🛠️ Ek oynatma hataları düzeltildi"
+    "❤️ Favorilere ekleme sorunu giderildi | Fixed adding favorites",
+    "❤️ Favorilerden çıkarma sorunu giderildi | Fixed removing favorites",
+    "🔄 Yinelenen favoriler engellendi | Prevented duplicate favorites",
+    "⚡ Favori listesinin güncellenmesi iyileştirildi | Improved favorites list updates",
+    "🚀 Açılış hızı iyileştirildi | Improved startup speed",
+    "🛠️ Genel hata ve kararlılık iyileştirmeleri | General bug fixes and stability improvements"
   ]
 }
